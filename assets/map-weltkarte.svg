@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" width="400" height="400">
+  <defs>
+    <clipPath id="globe-clip">
+      <circle cx="200" cy="200" r="190"/>
+    </clipPath>
+  </defs>
+
+  <!-- Ozean-Hintergrund -->
+  <circle id="ocean-background" cx="200" cy="200" r="190" fill="#B3E5FC"/>
+
+  <g clip-path="url(#globe-clip)">
+    <!-- Vereinfachte, stilisierte Kontinent-Blobs (keine geografisch exakte Karte) -->
+    <path id="region-nordamerika" class="region" data-region="nordamerika"
+      d="M60 90 Q100 60 150 75 Q170 95 150 130 Q170 160 140 190 Q100 195 80 165 Q50 150 55 120 Q45 100 60 90 Z"
+      fill="#8D6E63"/>
+
+    <path id="region-suedamerika" class="region" data-region="suedamerika"
+      d="M140 210 Q165 205 175 235 Q185 270 165 310 Q150 335 130 320 Q120 280 125 250 Q120 225 140 210 Z"
+      fill="#8D6E63"/>
+
+    <path id="region-europa" class="region" data-region="europa"
+      d="M205 75 Q235 60 255 80 Q260 100 245 110 Q230 120 215 105 Q195 100 205 75 Z"
+      fill="#8D6E63"/>
+
+    <path id="region-afrika" class="region" data-region="afrika"
+      d="M210 130 Q250 120 265 155 Q275 195 255 235 Q240 265 215 255 Q200 220 205 185 Q190 155 210 130 Z"
+      fill="#8D6E63"/>
+
+    <path id="region-asien" class="region" data-region="asien"
+      d="M260 70 Q320 55 350 90 Q365 120 340 145 Q345 175 310 180 Q280 170 275 140 Q255 110 260 70 Z"
+      fill="#8D6E63"/>
+
+    <path id="region-ozeanien" class="region" data-region="ozeanien"
+      d="M300 250 Q330 245 340 270 Q335 295 310 295 Q290 285 295 265 Q290 255 300 250 Z"
+      fill="#8D6E63"/>
+  </g>
+
+  <circle cx="200" cy="200" r="190" fill="none" stroke="#0288D1" stroke-width="4"/>
+</svg>
