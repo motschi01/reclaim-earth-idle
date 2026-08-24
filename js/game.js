@@ -43,6 +43,34 @@ function techCost(def, level) {
   return Math.ceil(def.baseCost * Math.pow(def.growth, level));
 }
 
+// Gesamtkosten für den Kauf von `qty` Stück am Stück (Schnellkauf x10/x25/Max,
+// siehe Konzept-Erweiterung Abschnitt 2.1). Geschlossene Formel der geometrischen
+// Reihe statt Summierung pro Einzelstück (Performance bei "Max" im späten Spiel).
+function bulkCost(def, ownedCount, qty) {
+  if (qty <= 0) return 0;
+  const g = def.growth;
+  const first = def.baseCost * Math.pow(g, ownedCount);
+  if (Math.abs(g - 1) < 1e-9) return Math.ceil(first * qty);
+  return Math.ceil((first * (Math.pow(g, qty) - 1)) / (g - 1));
+}
+
+// Größte Stückzahl, die sich mit `sp` verfügbarem Guthaben leisten lässt.
+function maxAffordable(def, ownedCount, sp) {
+  const g = def.growth;
+  const first = def.baseCost * Math.pow(g, ownedCount);
+  if (sp < first) return 0;
+  let qty;
+  if (Math.abs(g - 1) < 1e-9) {
+    qty = Math.floor(sp / first);
+  } else {
+    qty = Math.max(0, Math.floor(Math.log(1 + (sp * (g - 1)) / first) / Math.log(g)));
+  }
+  // Log-Schätzung kann durch Rundungsfehler leicht daneben liegen -> exakt nachkorrigieren.
+  while (bulkCost(def, ownedCount, qty + 1) <= sp) qty++;
+  while (qty > 0 && bulkCost(def, ownedCount, qty) > sp) qty--;
+  return qty;
+}
+
 // ---- Abgeleitete Werte ---------------------------------------------------
 function getForschungspunkte() {
   // Vereinfachtes FP-Modell fürs MVP: passiv aus Gesamt-SP abgeleitet
@@ -177,24 +205,33 @@ function clickCollect() {
   checkStageUnlocks();
 }
 
-function buyBuilding(id) {
+// qty: positive Ganzzahl (x1/x10/x25) oder "max" (kauft so viele wie leistbar).
+// Bei fester Stückzahl wird nur gekauft, wenn sich das komplette Paket ausgeht
+// (kein Teilkauf) - Rückgabewert ist die tatsächlich gekaufte Stückzahl.
+function buyBuilding(id, qty = 1) {
   const def = BUILDINGS.find((b) => b.id === id);
-  if (!def || !isBuildingUnlocked(def)) return false;
-  const cost = buildingCost(def, state.owned[id]);
-  if (state.sp < cost) return false;
+  if (!def || !isBuildingUnlocked(def)) return 0;
+  const owned = state.owned[id];
+  const amount = qty === "max" ? maxAffordable(def, owned, state.sp) : qty;
+  if (amount <= 0) return 0;
+  const cost = bulkCost(def, owned, amount);
+  if (state.sp < cost) return 0;
   state.sp -= cost;
-  state.owned[id]++;
-  return true;
+  state.owned[id] += amount;
+  return amount;
 }
 
-function buyGenerator(id) {
+function buyGenerator(id, qty = 1) {
   const def = GENERATORS.find((g) => g.id === id);
-  if (!def || !isGeneratorUnlocked(def)) return false;
-  const cost = generatorCost(def, state.ownedGen[id]);
-  if (state.sp < cost) return false;
+  if (!def || !isGeneratorUnlocked(def)) return 0;
+  const owned = state.ownedGen[id];
+  const amount = qty === "max" ? maxAffordable(def, owned, state.sp) : qty;
+  if (amount <= 0) return 0;
+  const cost = bulkCost(def, owned, amount);
+  if (state.sp < cost) return 0;
   state.sp -= cost;
-  state.ownedGen[id]++;
-  return true;
+  state.ownedGen[id] += amount;
+  return amount;
 }
 
 function buyTech(id) {

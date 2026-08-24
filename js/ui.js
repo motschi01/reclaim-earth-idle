@@ -6,6 +6,36 @@
 
 const els = {}; // Cache für dynamische DOM-Referenzen
 
+// Schnellkauf-Menge (Konzept-Erweiterung Abschnitt 2.1): 1/10/25 oder "max".
+// Bewusst nicht Teil des Save-States - reine UI-Präferenz für die laufende Session.
+let buyQty = 1;
+
+// Für die aktuell gewählte Menge ermitteln, wie viel Stück ein Kauf-Button
+// tatsächlich anbietet (bei "max" hängt das live vom SP-Stand ab) und was
+// das kosten würde. Fällt auf 1 Stück zurück, wenn bei "max" gerade 0
+// leistbar sind, damit der Button nie "0 SP" anzeigt.
+function resolveBuyOffer(def, owned) {
+  let qty = buyQty === "max" ? maxAffordable(def, owned, state.sp) : buyQty;
+  if (qty <= 0) qty = 1;
+  return { qty, cost: bulkCost(def, owned, qty) };
+}
+
+// ---- Icon-System ---------------------------------------------------------
+// Einheitliche, einfarbige Linien-Icons (erben ihre Farbe via currentColor) statt
+// bunter Buchstaben-Badges/Emoji - siehe Konzept-Erweiterung Abschnitt 3.2/3.3.
+const ICONS = {
+  tabBuildings: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 21V9l5-4 5 4v12"/><path d="M14 21V6l5 3v12"/><path d="M8 21v-4h2v4M4 21h15"/></svg>',
+  tabGenerators: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 4 14h6l-1 8 9-12h-6l1-8Z"/></svg>',
+  tabMap: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 2.5 15.4 0 18M12 3c-2.5 2.6-2.5 15.4 0 18"/></svg>',
+  tabTech: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6M10 3v6l-5.5 9.5A1 1 0 0 0 5.4 20h13.2a1 1 0 0 0 .9-1.5L14 9V3"/><path d="M8 15h8"/></svg>',
+  tabFacts: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H12v18H6.5A2.5 2.5 0 0 0 4 23z"/><path d="M20 5.5A2.5 2.5 0 0 0 17.5 3H12v18h5.5a2.5 2.5 0 0 1 2.5 2"/></svg>',
+  roleMain: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>',
+  roleSpecial: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16l-6 8v6l-4 2v-8Z"/></svg>',
+  roleSupport: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 15 15 9"/><path d="M11 6.5 12.5 5A3.54 3.54 0 0 1 17.5 10l-1.5 1.5M13 17.5 11.5 19A3.54 3.54 0 0 1 6.5 14l1.5-1.5"/></svg>',
+  roleGen: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 4 14h6l-1 8 9-12h-6l1-8Z"/></svg>',
+  click: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4v7a8 8 0 0 0 8 8h1"/><path d="M4 4h6"/><path d="M17 13v8M13 17h8"/></svg>',
+};
+
 function formatNumber(n) {
   if (n < 1000) {
     // Kleine Werte (z. B. Ertrag/Sek. bei wenigen Gebäuden) brauchen Nachkommastellen,
@@ -26,13 +56,14 @@ function formatNumber(n) {
   return value.toFixed(value < 10 ? 2 : value < 100 ? 1 : 0) + units[unitIndex];
 }
 
+const ROLE_ICON_KEY = { main: "roleMain", special: "roleSpecial", support: "roleSupport" };
+
 function iconMarkup(def) {
   if (def.icon) {
     return `<img class="icon" src="assets/icons/${def.icon}" alt="${def.name}" width="48" height="48">`;
   }
-  const letter = def.name.charAt(0);
-  const roleClass = def.role ? `placeholder-${def.role}` : "placeholder-gen";
-  return `<div class="icon placeholder ${roleClass}">${letter}</div>`;
+  const iconSvg = ICONS[ROLE_ICON_KEY[def.role]] || ICONS.roleGen;
+  return `<div class="icon placeholder">${iconSvg}</div>`;
 }
 
 // ---- Grundgerüst bauen --------------------------------------------------
@@ -40,7 +71,7 @@ function buildLayout() {
   const app = document.getElementById("app");
   app.innerHTML = `
     <header class="topbar">
-      <h1>🌍 Reclaim Earth</h1>
+      <h1>Reclaim Earth</h1>
       <div class="stats">
         <div class="stat"><span class="label">Sauberkeitspunkte</span><span id="stat-sp" class="value">0</span></div>
         <div class="stat"><span class="label">SP / Sek.</span><span id="stat-sps" class="value">0</span></div>
@@ -51,16 +82,26 @@ function buildLayout() {
     </header>
 
     <nav class="tabs">
-      <button class="tab-btn active" data-tab="buildings">🏗️ Gebäude</button>
-      <button class="tab-btn" data-tab="generators">⚡ Energie</button>
-      <button class="tab-btn" data-tab="map">🗺️ Weltkarte</button>
-      <button class="tab-btn" data-tab="tech">🔬 Forschung</button>
-      <button class="tab-btn" data-tab="facts">📖 Öko-Lexikon</button>
+      <button class="tab-btn active" data-tab="buildings"><span class="tab-icon">${ICONS.tabBuildings}</span>Gebäude</button>
+      <button class="tab-btn" data-tab="generators"><span class="tab-icon">${ICONS.tabGenerators}</span>Energie</button>
+      <button class="tab-btn" data-tab="map"><span class="tab-icon">${ICONS.tabMap}</span>Weltkarte</button>
+      <button class="tab-btn" data-tab="tech"><span class="tab-icon">${ICONS.tabTech}</span>Forschung</button>
+      <button class="tab-btn" data-tab="facts"><span class="tab-icon">${ICONS.tabFacts}</span>Öko-Lexikon</button>
     </nav>
+
+    <div class="buy-mode-bar">
+      <span class="buy-mode-label">Kaufmenge</span>
+      <div class="buy-mode-group" role="group">
+        <button class="qty-btn active" data-qty="1">x1</button>
+        <button class="qty-btn" data-qty="10">x10</button>
+        <button class="qty-btn" data-qty="25">x25</button>
+        <button class="qty-btn" data-qty="max">Max</button>
+      </div>
+    </div>
 
     <main>
       <section class="click-area">
-        <button id="click-btn" class="click-btn">🧹<br>Müll aufsammeln</button>
+        <button id="click-btn" class="click-btn"><span class="click-icon">${ICONS.click}</span>Müll aufsammeln</button>
         <p class="hint">Jeder Klick sammelt Müll ein (+SP). Gebäude arbeiten automatisch weiter, auch offline.</p>
         <div id="stage-info" class="stage-info"></div>
       </section>
@@ -114,6 +155,14 @@ function buildLayout() {
     btn.addEventListener("click", () => switchTab(btn.dataset.tab));
   });
 
+  document.querySelectorAll(".qty-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      buyQty = btn.dataset.qty === "max" ? "max" : Number(btn.dataset.qty);
+      document.querySelectorAll(".qty-btn").forEach((b) => b.classList.toggle("active", b === btn));
+      renderAll();
+    });
+  });
+
   buildBuildingsTab();
   buildGeneratorsTab();
   buildMapTab();
@@ -162,7 +211,7 @@ function buildBuildingsTab() {
             </div>
           </div>
           <button class="buy-btn">
-            Kaufen<br><span class="cost">${formatNumber(buildingCost(def, 0))} SP</span>
+            <span class="buy-label">Kaufen</span><br><span class="cost">${formatNumber(buildingCost(def, 0))} SP</span>
           </button>
         </div>
         <div class="progress-wrap">
@@ -173,7 +222,8 @@ function buildBuildingsTab() {
       `;
       const buyBtn = row.querySelector(".buy-btn");
       buyBtn.addEventListener("click", () => {
-        if (buyBuilding(def.id)) renderAll();
+        const offer = resolveBuyOffer(def, state.owned[def.id]);
+        if (buyBuilding(def.id, offer.qty)) renderAll();
       });
       list.appendChild(row);
       els.buildingRows[def.id] = row;
@@ -202,10 +252,11 @@ function renderBuildingRow(def, flows) {
   const partiallyThrottled = owned > 0 && flows && flows.energyRatio > 0 && flows.energyRatio < 1;
   rateEl.parentElement.classList.toggle("throttled", partiallyThrottled);
   row.classList.toggle("blacked-out", noPower);
-  const cost = buildingCost(def, owned);
-  row.querySelector(".cost").textContent = `${formatNumber(cost)} SP`;
+  const offer = resolveBuyOffer(def, owned);
+  row.querySelector(".buy-label").textContent = offer.qty > 1 ? `Kaufen x${offer.qty}` : "Kaufen";
+  row.querySelector(".cost").textContent = `${formatNumber(offer.cost)} SP`;
   const btn = row.querySelector(".buy-btn");
-  btn.disabled = !unlocked || state.sp < cost;
+  btn.disabled = !unlocked || state.sp < offer.cost;
 
   // Grenzgewinn des nächsten Kaufs – inkl. Meilenstein-Sprung (alle 10 Stück x1.5),
   // damit sichtbar ist, dass teurere Käufe auch spürbar mehr bringen.
@@ -216,7 +267,7 @@ function renderBuildingRow(def, flows) {
   const isMilestoneJump = nextOwned % 10 === 0;
   row.querySelector(".gain-text")?.classList.toggle("milestone", isMilestoneJump);
 
-  updateProgressBar(row, cost);
+  updateProgressBar(row, offer.cost);
 }
 
 // Fortschrittsbalken: zeigt genau, wie viel SP man hat vs. wie viel der nächste Kauf
@@ -272,7 +323,7 @@ function buildGeneratorsTab() {
           </div>
         </div>
         <button class="buy-btn">
-          Kaufen<br><span class="cost">${formatNumber(generatorCost(def, 0))} SP</span>
+          <span class="buy-label">Kaufen</span><br><span class="cost">${formatNumber(generatorCost(def, 0))} SP</span>
         </button>
       </div>
       <div class="progress-wrap">
@@ -281,7 +332,8 @@ function buildGeneratorsTab() {
       </div>
     `;
     row.querySelector(".buy-btn").addEventListener("click", () => {
-      if (buyGenerator(def.id)) renderAll();
+      const offer = resolveBuyOffer(def, state.ownedGen[def.id]);
+      if (buyGenerator(def.id, offer.qty)) renderAll();
     });
     (def.clean ? cleanList : dirtyList).appendChild(row);
     els.generatorRows[def.id] = row;
@@ -295,15 +347,16 @@ function renderGeneratorRow(def, flows) {
   row.classList.toggle("locked", !unlocked);
   const owned = state.ownedGen[def.id];
   row.querySelector(".owned-count").textContent = owned;
-  const cost = generatorCost(def, owned);
-  row.querySelector(".cost").textContent = `${formatNumber(cost)} SP`;
+  const offer = resolveBuyOffer(def, owned);
+  row.querySelector(".buy-label").textContent = offer.qty > 1 ? `Kaufen x${offer.qty}` : "Kaufen";
+  row.querySelector(".cost").textContent = `${formatNumber(offer.cost)} SP`;
   const btn = row.querySelector(".buy-btn");
-  btn.disabled = !unlocked || state.sp < cost;
+  btn.disabled = !unlocked || state.sp < offer.cost;
 
   const isBlacked = !def.clean && owned > 0 && flows && flows.blackout;
   row.classList.toggle("blacked-out", isBlacked);
 
-  updateProgressBar(row, cost);
+  updateProgressBar(row, offer.cost);
 }
 
 // ---- Karte-Tab -------------------------------------------------------------
